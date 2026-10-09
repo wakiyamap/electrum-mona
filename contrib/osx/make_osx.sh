@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Builds the unsigned macOS apps and DMGs, one per architecture:
-#   dist/x86_64/Electrum.app  and  dist/electrum-$VERSION-x86_64-unsigned.dmg
-#   dist/arm64/Electrum.app   and  dist/electrum-$VERSION-arm64-unsigned.dmg
+#   dist/x86_64/Electrum-MONA.app  and  dist/electrum-mona-$VERSION-x86_64-unsigned.dmg
+#   dist/arm64/Electrum-MONA.app   and  dist/electrum-mona-$VERSION-arm64-unsigned.dmg
 # Both apps come from one build environment with universal2 (x86_64 + arm64) binaries;
 # PyInstaller thins each app to its architecture.
 
@@ -14,7 +14,7 @@ export PYTHONDONTWRITEBYTECODE=1  # don't create __pycache__/ folders with .pyc 
 export GCC_STRIP_BINARIES=1
 
 # Parameterize
-PACKAGE=Electrum
+PACKAGE=Electrum-MONA
 ARCHS="x86_64 arm64"
 
 # Python: python.org's universal2 installer
@@ -50,7 +50,7 @@ cd "$PROJECT_ROOT"
 
 git -C "$PROJECT_ROOT" rev-parse || fail "Building outside a git clone is not supported."
 
-rm -rf "$CACHEDIR" "$VENV_DIR" build dist Electrum.egg-info electrum_mona/*.dylib
+rm -rf "$CACHEDIR" "$VENV_DIR" build dist Electrum_MONA.egg-info electrum_mona/*.dylib
 mkdir -p "$CACHEDIR"
 
 
@@ -196,7 +196,8 @@ export MULTIDICT_NO_EXTENSIONS=1
 export ELECTRUM_ECC_DONT_COMPILE=1
 
 info "Installing requirements..."
-pip_install --no-binary :all: \
+# lyra2re2_hash needs its own CFLAGS, see build_tools_util.sh
+EXT_CFLAGS="$EXT_CFLAGS $LYRA2RE2_HASH_CFLAGS" pip_install --no-binary :all: \
     -Ir ./contrib/deterministic-build/requirements.txt \
     || fail "Could not install requirements"
 
@@ -249,7 +250,7 @@ done
 for arch in $ARCHS; do
     info "Creating unsigned .DMG for $arch"
     hdiutil create -fs HFS+ -volname $PACKAGE -srcfolder "dist/$arch/$PACKAGE.app" \
-        "dist/electrum-$VERSION-$arch-unsigned.dmg" || fail "Could not create .DMG"
+        "dist/electrum-mona-$VERSION-$arch-unsigned.dmg" || fail "Could not create .DMG"
 done
 
 info "Finished building unsigned apps. These hashes should be reproducible:"

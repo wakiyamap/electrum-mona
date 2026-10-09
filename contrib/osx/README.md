@@ -106,10 +106,10 @@ We currently build the release binaries on macOS 15, and these seem to run on
 
 #### 2. Build Electrum
 
-    cd electrum
+    cd electrum-mona
     ./contrib/osx/make_osx.sh
 
-This creates an unsigned `Electrum.app` folder and `.dmg` file for each built
+This creates an unsigned `Electrum-MONA.app` folder and `.dmg` file for each built
 architecture.
 
 ##### 2.1. For release binaries, here be dragons
@@ -135,8 +135,8 @@ repository.
 2. Use the provided `compare_dmg` script to compare the binaries you built with
    the official release binaries.
     ```
-    $ ./contrib/osx/compare_dmg dist/electrum-$VERSION-x86_64-unsigned.dmg electrum-$VERSION-x86_64.dmg
-    $ ./contrib/osx/compare_dmg dist/electrum-$VERSION-arm64-unsigned.dmg electrum-$VERSION-arm64.dmg
+    $ ./contrib/osx/compare_dmg dist/electrum-mona-$VERSION-x86_64-unsigned.dmg electrum-mona-$VERSION-x86_64.dmg
+    $ ./contrib/osx/compare_dmg dist/electrum-mona-$VERSION-arm64-unsigned.dmg electrum-mona-$VERSION-arm64.dmg
     ```
    The `compare_dmg` script is mostly only needed as the official release binaries are
    codesigned and notarized. Otherwise, the built `.app` bundles should be byte-identical.
@@ -260,7 +260,7 @@ Now try again:
 #### To sign the executables with the self-signed certificate:
 
 Assuming you have the two unsigned outputs of `make_osx.sh` inside `~/electrum/dist`
-(e.g. `Electrum.app` and `electrum-4.5.4-1368-gc8db684cc-unsigned.dmg`).
+(e.g. `Electrum-MONA.app` and `electrum-4.5.4-1368-gc8db684cc-unsigned.dmg`).
 
 In `~/electrum` run:
 

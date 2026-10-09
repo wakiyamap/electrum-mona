@@ -5,7 +5,7 @@ set -e
 security -v unlock-keychain login.keychain
 
 
-PACKAGE=Electrum
+PACKAGE=Electrum-MONA
 
 
 . "$(dirname "$0")/../build_tools_util.sh"
@@ -60,7 +60,7 @@ VERSION=$(git describe --tags --always --abbrev=10)
 # make_osx.sh builds one app per architecture, in dist/<arch>/
 for arch in x86_64 arm64; do
     app="dist/$arch/${PACKAGE}.app"
-    dmg="dist/electrum-${VERSION}-${arch}.dmg"
+    dmg="dist/electrum-mona-${VERSION}-${arch}.dmg"
     [ -d "$app" ] || fail "$app not found. Run make_osx.sh first."
 
     DoCodeSign "app bundle ($arch)" "$app"

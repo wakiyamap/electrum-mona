@@ -3,9 +3,9 @@
 # Checks that a release DMG contains the same app as an unsigned DMG, apart from the release
 # manager's code signatures and notarization ticket. Compare one DMG per architecture:
 #
-#   ./contrib/osx/compare_dmg dist/electrum-$VERSION-arm64-unsigned.dmg electrum-$VERSION-arm64.dmg
+#   ./contrib/osx/compare_dmg dist/electrum-mona-$VERSION-arm64-unsigned.dmg electrum-mona-$VERSION-arm64.dmg
 #
-# It checks that both DMGs have the same volume and top-level items (just Electrum.app), copies
+# It checks that both DMGs have the same volume and top-level items (just Electrum-MONA.app), copies
 # the release app's signatures onto a copy of the unsigned app, and then compares every file,
 # directory and symlink of the two apps (codesign_replay.py manifest).
 # The DMG files themselves are not compared, as hdiutil's output is not reproducible.
@@ -28,9 +28,9 @@ WORKSPACE="/tmp/electrum_compare_dmg"
 UNSIGNED_MNT="$WORKSPACE/unsigned.mnt"
 RELEASE_MNT="$WORKSPACE/release.mnt"
 # read from the mounted DMG: a copy on a case-insensitive disk could not keep "a" and "A" apart
-RELEASE_APP="$RELEASE_MNT/Electrum/Electrum.app"
+RELEASE_APP="$RELEASE_MNT/Electrum-MONA/Electrum-MONA.app"
 # a writable copy, as the release app's signatures get written into it
-APP="$WORKSPACE/Electrum.app"
+APP="$WORKSPACE/Electrum-MONA.app"
 
 # Detaches the DMGs, and deletes the workspace unless the script failed.
 cleanup() {
@@ -60,7 +60,7 @@ if ! diff <(toplevel "$UNSIGNED_MNT") <(toplevel "$RELEASE_MNT"); then
 fi
 
 # -a keeps the app's symlinks and permission bits, which the manifest lists
-cp -a "$UNSIGNED_MNT/Electrum/Electrum.app" "$APP"
+cp -a "$UNSIGNED_MNT/Electrum-MONA/Electrum-MONA.app" "$APP"
 echo "Copying the release app's signatures onto the unsigned app..."
 "$REPLAY" replay "$RELEASE_APP" "$APP"
 
