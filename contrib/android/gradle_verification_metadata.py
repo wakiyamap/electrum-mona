@@ -77,7 +77,7 @@ def create_project(project_dir: str) -> None:
         args=args))
     write(os.path.join(project_dir, "local.properties"), f"sdk.dir={SDK_DIR}")
     write(os.path.join(project_dir, "src/main/AndroidManifest.xml"), MANIFEST)
-    write(os.path.join(project_dir, "src/main/java/org/electrum/gradledeps/Main.java"), ACTIVITY)
+    write(os.path.join(project_dir, "src/main/java/org/electrum_mona/gradledeps/Main.java"), ACTIVITY)
 
 
 def main() -> None:

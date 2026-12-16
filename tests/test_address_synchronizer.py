@@ -4,15 +4,15 @@ from unittest import mock
 
 import electrum_ecc as ecc
 
-from electrum import SimpleConfig, bitcoin, descriptor
-from electrum.address_synchronizer import AddressSynchronizer, TX_HEIGHT_UNCONFIRMED, TX_HEIGHT_LOCAL
-from electrum.bitcoin import construct_witness, hash_to_segwit_addr, opcodes
-from electrum.blockchain import deserialize_header, hash_header
-from electrum.script_interpreter import verify_input
-from electrum.transaction import Transaction, PartialTransaction, PartialTxInput, PartialTxOutput, TxInput, TxOutpoint
-from electrum.util import InvalidTxSignature, UnverifiableTxSignature, TxMinedInfo
-from electrum.synchronizer import Synchronizer
-from electrum.wallet_db import WalletDB
+from electrum_mona import SimpleConfig, bitcoin, descriptor
+from electrum_mona.address_synchronizer import AddressSynchronizer, TX_HEIGHT_UNCONFIRMED, TX_HEIGHT_LOCAL
+from electrum_mona.bitcoin import construct_witness, hash_to_segwit_addr, opcodes
+from electrum_mona.blockchain import deserialize_header, hash_header
+from electrum_mona.script_interpreter import verify_input
+from electrum_mona.transaction import Transaction, PartialTransaction, PartialTxInput, PartialTxOutput, TxInput, TxOutpoint
+from electrum_mona.util import InvalidTxSignature, UnverifiableTxSignature, TxMinedInfo
+from electrum_mona.synchronizer import Synchronizer
+from electrum_mona.wallet_db import WalletDB
 
 from . import ElectrumTestCase
 
@@ -148,8 +148,8 @@ class TestAddressSynchronizerScripts(ElectrumTestCase):
     async def test_tx_is_rejected_if_interpreter_fails(self):
         self._receive(self.funding_tx)
         bug = IndexError()
-        with mock.patch('electrum.address_synchronizer.verify_input', side_effect=bug), \
-                mock.patch('electrum.util.send_exception_to_crash_reporter') as crash_reporter:
+        with mock.patch('electrum_mona.address_synchronizer.verify_input', side_effect=bug), \
+                mock.patch('electrum_mona.util.send_exception_to_crash_reporter') as crash_reporter:
             self._receive(self.tx)
             self.assertFalse(self._has(self.tx))
             crash_reporter.assert_called_once_with(bug)
@@ -172,7 +172,7 @@ class TestAddressSynchronizerScripts(ElectrumTestCase):
 
     async def test_linked_inputs_are_verified_once(self):
         self._receive(self.funding_tx)
-        with mock.patch('electrum.address_synchronizer.verify_input', wraps=verify_input) as verify:
+        with mock.patch('electrum_mona.address_synchronizer.verify_input', wraps=verify_input) as verify:
             self._receive(self.tx)
             self.adb.add_transaction(self.tx, allow_unrelated=True, is_new=False)
         self.assertEqual(1, verify.call_count)
@@ -187,7 +187,7 @@ class TestAddressSynchronizerScripts(ElectrumTestCase):
             self._receive(t)  # not related to our addresses yet
         self.adb.add_address(ADDR_MINE_2)
         hist = [(t.txid(), TX_HEIGHT_UNCONFIRMED) for t in (*funding_txs, tx)]
-        with mock.patch('electrum.address_synchronizer.verify_input', wraps=verify_input) as verify:
+        with mock.patch('electrum_mona.address_synchronizer.verify_input', wraps=verify_input) as verify:
             self.adb.receive_history_callback(ADDR_MINE_2, hist, {})
         self.assertEqual(2, len(self.adb.db.get_txi_addr(tx.txid(), ADDR_MINE_2)))
         self.assertEqual(2, verify.call_count)

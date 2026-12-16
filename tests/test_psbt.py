@@ -1,9 +1,9 @@
 from pprint import pprint
 import unittest
 
-from electrum import constants
-from electrum.bitcoin import var_int
-from electrum.transaction import (tx_from_any, PartialTransaction, BadHeaderMagic, UnexpectedEndOfStream,
+from electrum_mona import constants
+from electrum_mona.bitcoin import var_int
+from electrum_mona.transaction import (tx_from_any, PartialTransaction, BadHeaderMagic, UnexpectedEndOfStream,
                                   SerializationError, PSBTInputConsistencyFailure)
 
 from . import ElectrumTestCase

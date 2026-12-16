@@ -50,7 +50,7 @@ cd "$PROJECT_ROOT"
 
 git -C "$PROJECT_ROOT" rev-parse || fail "Building outside a git clone is not supported."
 
-rm -rf "$CACHEDIR" "$VENV_DIR" build dist Electrum.egg-info electrum/*.dylib
+rm -rf "$CACHEDIR" "$VENV_DIR" build dist Electrum.egg-info electrum_mona/*.dylib
 mkdir -p "$CACHEDIR"
 
 
@@ -136,7 +136,7 @@ pip_install --no-binary :all: -Ir ./contrib/deterministic-build/requirements-bui
 
 
 info "Building native libraries"
-# All three as universal2 binaries in one pass, with Apple clang. The scripts copy them to electrum/.
+# All three as universal2 binaries in one pass, with Apple clang. The scripts copy them to electrum_mona/.
 (
     export CC=clang CXX=clang++
     CMAKE_OSX_ARCHITECTURES="x86_64;arm64" "$CONTRIB"/make_zxing.sh || fail "Could not build zxing-cpp dylib"
@@ -185,7 +185,7 @@ git submodule update --init --force
 info "preparing electrum-locale."
 "$CONTRIB/locale/build_cleanlocale.sh" || fail "Could not prepare the locale"
 # we want the binary to have only compiled (.mo) locale files; not source (.po) files
-rm -r "$PROJECT_ROOT/electrum/locale/locale"/*/electrum.po
+rm -r "$PROJECT_ROOT/electrum_mona/locale/locale"/*/electrum.po
 
 
 # opt out of compiling C extensions
@@ -229,14 +229,14 @@ info "Building $PACKAGE..."
 pip_install . > /dev/null || fail "Could not build $PACKAGE"
 # pyinstaller needs to be able to "import electrum_ecc", for which we need libsecp256k1:
 # (or could try "pip install -e" instead)
-cp electrum/libsecp256k1.*.dylib "$VENV_DIR/lib/python$PY_VER_MAJOR/site-packages/electrum_ecc/"
+cp electrum_mona/libsecp256k1.*.dylib "$VENV_DIR/lib/python$PY_VER_MAJOR/site-packages/electrum_ecc/"
 
 # strip debug symbols of some compiled libs
 # - hidapi (hid.cpython-39-darwin.so) in particular is not reproducible without this
 find "$VENV_DIR/lib/python$PY_VER_MAJOR/site-packages/" -type f -name '*.so' -print0 \
     | xargs -0 -t strip -x
 
-# note: no --dirty, as we have dirtied electrum/locale/ ourselves.
+# note: no --dirty, as we have dirtied electrum_mona/locale/ ourselves.
 VERSION=$(git describe --tags --always --abbrev=10)
 
 for arch in $ARCHS; do

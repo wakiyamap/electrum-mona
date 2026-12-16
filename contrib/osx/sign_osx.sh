@@ -54,7 +54,7 @@ function DoCodeSign { # ARGS: infoName fileOrDirName
     codesign -f -v $deep -s "$CODESIGN_CERT" $hardened_arg "$file" || fail "Could not code sign ${infoName}"
 }
 
-# note: no --dirty, as we have dirtied electrum/locale/ ourselves.
+# note: no --dirty, as we have dirtied electrum_mona/locale/ ourselves.
 VERSION=$(git describe --tags --always --abbrev=10)
 
 # make_osx.sh builds one app per architecture, in dist/<arch>/

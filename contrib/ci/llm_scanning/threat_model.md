@@ -28,7 +28,7 @@ controlled:
   while resolving a payment request, transactions and PSBTs, and exported wallet data and backups.
 - **Hardware wallets**: their responses are untrusted with respect to the host. A device that lies about
   its own keys is out of scope.
-- **Translations**: volunteers write them on Crowdin, and they reach Electrum through the `electrum/locale`
+- **Translations**: volunteers write them on Crowdin, and they reach Electrum through the `electrum_mona/locale`
   submodule. Treat every translated string as attacker controlled.
 - **The supply chain**: everything Electrum and its release binaries are built from, such as Python
   packages, native libraries built from source, Docker base images and distribution packages, submodules,
@@ -125,7 +125,7 @@ correctly entered wallet password.
 - In scope but less important: the GUIs, except where they show what is about to be signed or show text
   from a remote party or a translator; hardware wallet integrations; other plugins.
 - Out of scope: bugs in build tooling that do not let foreign code into a release, tests, vendored and
-  third-party code in the tree (submodules other than `electrum/locale`, vendored packages), and bugs in
+  third-party code in the tree (submodules other than `electrum_mona/locale`, vendored packages), and bugs in
   dependencies unless Electrum uses them unsafely.
 
 ## How to exercise it

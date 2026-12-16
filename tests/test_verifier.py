@@ -3,11 +3,11 @@ from typing import Sequence
 
 import aiorpcx
 
-from electrum.bitcoin import hash_decode, hash_encode
-from electrum.crypto import sha256d
-from electrum.transaction import Transaction
-from electrum.util import bfh
-from electrum.verifier import (
+from electrum_mona.bitcoin import hash_decode, hash_encode
+from electrum_mona.crypto import sha256d
+from electrum_mona.transaction import Transaction
+from electrum_mona.util import bfh
+from electrum_mona.verifier import (
     SPV, InnerNodeOfSpvProofIsValidTx, LeftSiblingDuplicate, MerkleVerificationFailure,
     MerkleRootMismatch, _verify_tx_is_in_block, verify_tx_is_in_block_with_network_fallback,
     CoinbaseTxHasNonzeroPrevout,

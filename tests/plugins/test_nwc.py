@@ -1,10 +1,10 @@
 import asyncio
 
-from electrum import util
-from electrum.invoices import PR_PAID
-from electrum.lnutil import PaymentFailure
-from electrum.util import OldTaskGroup
-from electrum.plugins.nwc.nwcserver import NWCServer
+from electrum_mona import util
+from electrum_mona.invoices import PR_PAID
+from electrum_mona.lnutil import PaymentFailure
+from electrum_mona.util import OldTaskGroup
+from electrum_mona.plugins.nwc.nwcserver import NWCServer
 
 from .. import ElectrumTestCase
 from .. import lnhelpers
