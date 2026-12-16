@@ -17,7 +17,7 @@ changes constants that upstream tests depend on. Those tests are adapted as foll
 - lightning block counts, e.g. MIN_FINAL_CLTV_DELTA_ACCEPTED: cltv values  (test_lnpeer.py)
 - lightning min feerate: the feerates the tests use  (test_lnchannel.py, test_lnwallet.py)
 - min relay feerate: tests with vectors that have upstream's feerate baked in run with
-  `upstream_relay_feerate()`  (test_wallet_vertical.py, test_fee_policy.py)
+  `upstream_relay_feerate()`  (test_wallet_vertical.py, test_fee_policy.py, test_lnpeer.py)
 """
 import contextlib
 from unittest import mock

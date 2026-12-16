@@ -120,6 +120,12 @@ class ElectrumGui(BaseElectrumGui, EventListener):
         self.need_update = True
 
     @event_listener
+    def on_event_new_transaction(self, wallet, tx):
+        if wallet != self.wallet:
+            return
+        curses.beep()
+
+    @event_listener
     def on_event_network_updated(self):
         self.need_update = True
 
@@ -377,9 +383,7 @@ class ElectrumGui(BaseElectrumGui, EventListener):
 
     def print_banner(self):
         if self.network and self.network.banner:
-            banner = self.network.banner
-            banner = banner.replace('\r', '')
-            self.print_list(2, 1, banner.split('\n'))
+            self.print_list(2, 1, self.network.banner.split('\n'))
 
     def get_qr(self, data):
         import qrcode

@@ -1,12 +1,12 @@
 qrcode
 qdarkstyle>=3.2
 aiorpcx>=0.25.0,<0.26
-aiohttp>=3.11.0,<4.0.0
+aiohttp>=3.12.0,<4.0.0
 aiohttp_socks>=0.9.2
 certifi>=2026.10.19
 jsonpatch
 electrum_ecc>=0.0.4,<0.1
-electrum_aionostr>=0.1.0,<0.2
+electrum_aionostr>=0.1.0,<0.3
 lyra2re2_hash>=1.1.2
 
 # Note that we also need the dnspython[DNSSEC] extra which pulls in cryptography,

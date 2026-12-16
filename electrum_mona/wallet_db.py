@@ -27,7 +27,7 @@ import json
 import copy
 from collections import defaultdict
 from typing import (Dict, Optional, List, Tuple, Set, Iterable, NamedTuple, Sequence, TYPE_CHECKING,
-                    Union, AbstractSet)
+                    Union, AbstractSet, Mapping)
 import time
 from functools import partial
 import dataclasses
@@ -72,7 +72,7 @@ class WalletUnfinished(WalletFileException):
 # seed_version is now used for the version of the wallet file
 OLD_SEED_VERSION = 4        # electrum versions < 2.0
 NEW_SEED_VERSION = 11       # electrum versions >= 2.0
-FINAL_SEED_VERSION = 74     # electrum >= 2.7 will set this to prevent
+FINAL_SEED_VERSION = 75     # electrum >= 2.7 will set this to prevent
                             # old versions from overwriting new format
 
 
@@ -274,6 +274,7 @@ class WalletDBUpgrader(Logger):
         self._convert_version_72()
         self._convert_version_73()
         self._convert_version_74()
+        self._convert_version_75()
         self.put('seed_version', FINAL_SEED_VERSION)  # just to be sure
 
     def _convert_wallet_type(self):
@@ -1592,6 +1593,31 @@ class WalletDBUpgrader(Logger):
             local_config['next_per_commitment_point'] = get_per_commitment_point_from_seed(secret_seed, ctn + 1).hex()
         self.data['seed_version'] = 74
 
+    def _convert_version_75(self):
+        """Remove invoices/requests with out-of-bounds timestamps"""
+        from .bolt11 import decode_bolt11_invoice
+        if not self._is_upgrade_method_needed(74, 74):
+            return
+        def is_sane_ts(ts: int) -> bool:
+            return 0 <= ts <= 2 ** 35 - 1
+        requests = self.data.get('payment_requests', {})
+        invoices = self.data.get('invoices', {})
+        for d in [invoices, requests]:
+            for key, item in list(d.items()):
+                # re-check BaseInvoice
+                if not is_sane_ts(item.get('time', 0)) or not is_sane_ts(item.get('exp', 0)):
+                    del d[key]
+                    continue
+                # re-check bolt11
+                lnaddr = item.get('lightning_invoice')
+                if lnaddr:
+                    try:
+                        decode_bolt11_invoice(lnaddr)
+                    except BOLT11InvoiceException as e:
+                        self.logger.warning(f"removing invoice {key} that fails bolt11 decode: {e}")
+                        del d[key]
+        self.data['seed_version'] = 75
+
     def _convert_imported(self):
         if not self._is_upgrade_method_needed(0, 13):
             return
@@ -1946,8 +1972,9 @@ class WalletDB(JsonDB):
         self.history.pop(addr, None)
 
     @locked
-    def list_verified_tx(self) -> Sequence[str]:
-        return list(self.verified_tx.keys())
+    def list_verified_tx(self) -> Mapping[str, TxMinedInfo]:
+        return {txid: self.get_verified_tx(txid)
+                for txid in self.verified_tx.keys()}
 
     @locked
     def get_verified_tx(self, txid: str) -> Optional[TxMinedInfo]:

@@ -33,7 +33,6 @@ import time
 import threading
 import sys
 import zipfile as zipfile_lib
-from urllib.parse import urlparse
 
 from typing import (NamedTuple, Any, Union, TYPE_CHECKING, Optional, Tuple,
                     Dict, Iterable, List, Sequence, Callable, TypeVar, Mapping)
@@ -47,14 +46,11 @@ from ._vendor.distutils.version import StrictVersion
 from .version import ELECTRUM_VERSION
 from .i18n import _
 from .util import (profiler, DaemonThread, UserCancelled, ThreadJob, UserFacingException, ChoiceItem,
-                   make_dir, make_aiohttp_session, make_object_immutable)
-from . import bip32
-from . import plugins
-from . import crandom
+                   make_dir, make_object_immutable)
+from . import bip32, plugins, crandom, platform
 from .simple_config import SimpleConfig
 from .logging import get_logger, Logger
 from .crypto import sha256
-from .network import Network
 from .zip_importer import MemoryZipImporter
 
 if TYPE_CHECKING:
@@ -263,10 +259,10 @@ class Plugins(DaemonThread):
         return os.stat(path).st_uid == 0 and not os.access(path, os.W_OK)
 
     def get_keyfile_path(self, key_hex: Optional[str]) -> Tuple[str, str]:
-        if sys.platform in ['windows', 'win32']:
+        if platform.is_windows():
             keyfile_path = self.keyfile_windows
             keyfile_help = _('This file can be edited with Regedit')
-        elif 'ANDROID_DATA' in os.environ:
+        elif platform.is_android():
             raise Exception('platform not supported')
         else:
             # treat unknown platforms and macOS as linux-like
@@ -284,11 +280,11 @@ class Plugins(DaemonThread):
     def try_auto_key_setup(self, pubkey_hex: str) -> bool:
         """Can be called from the GUI to store the plugin pubkey as root/admin user"""
         try:
-            if sys.platform in ['windows', 'win32']:
+            if platform.is_windows():
                 self._write_key_to_regedit_windows(pubkey_hex)
-            elif 'ANDROID_DATA' in os.environ:
+            elif platform.is_android():
                 raise Exception('platform not supported')
-            elif sys.platform.startswith('darwin'):  # macOS
+            elif platform.is_mac():
                 self._write_key_to_root_file_macos(pubkey_hex)
             else:
                 self._write_key_to_root_file_linux(pubkey_hex)
@@ -299,11 +295,11 @@ class Plugins(DaemonThread):
 
     def try_auto_key_reset(self) -> bool:
         try:
-            if sys.platform in ['windows', 'win32']:
+            if platform.is_windows():
                 self._delete_plugin_key_from_windows_registry()
-            elif 'ANDROID_DATA' in os.environ:
+            elif platform.is_android():
                 raise Exception('platform not supported')
-            elif sys.platform.startswith('darwin'):  # macOS
+            elif platform.is_mac():
                 self._delete_macos_plugin_keyfile()
             else:
                 self._delete_linux_plugin_keyfile()
@@ -524,7 +520,7 @@ class Plugins(DaemonThread):
         returns pubkey, salt
         returns None, None if the pubkey has not been set
         """
-        if sys.platform in ['windows', 'win32']:
+        if platform.is_windows():
             import winreg
             with winreg.ConnectRegistry(None, winreg.HKEY_LOCAL_MACHINE) as hkey:
                 try:
@@ -533,7 +529,7 @@ class Plugins(DaemonThread):
                 except Exception as e:
                     self.logger.info(f'winreg error: {e}')
                     return None, None
-        elif 'ANDROID_DATA' in os.environ:
+        elif platform.is_android():
             return None, None
         else:
             # treat unknown platforms as linux-like
@@ -561,22 +557,6 @@ class Plugins(DaemonThread):
         pkg_path = os.path.join(self.config.electrum_path(), 'plugins')
         make_dir(pkg_path)
         return pkg_path
-
-    async def download_external_plugin(self, url: str) -> str:
-        filename = os.path.basename(urlparse(url).path)
-        pkg_path = self.get_external_plugin_dir()
-        path = os.path.join(pkg_path, filename)
-        if os.path.exists(path):
-            raise FileExistsError(f"Plugin {filename} already exists at {path}")
-        network = Network.get_instance()
-        proxy = network.proxy if network else None
-        async with make_aiohttp_session(proxy=proxy) as session:
-            async with session.get(url) as resp:
-                if resp.status == 200:
-                    with open(path, 'wb') as fd:
-                        async for chunk in resp.content.iter_chunked(10):
-                            fd.write(chunk)
-        return path
 
     def _read_check_bytes(self, path: str, *, expected_hash: Optional[bytes] = None) -> bytes:
         # Read the file and compare the hash to expectation
@@ -943,7 +923,7 @@ class Plugins(DaemonThread):
             register_keystore(details[1], dynamic_constructor)
 
     def get_plugin(self, name: str) -> 'BasePlugin':
-        assert self.is_authorized(name)
+        assert self.is_authorized(name), f"plugin {name!r} not authorized"
         if name not in self.plugins:
             self.load_plugin(name)
         return self.plugins[name]

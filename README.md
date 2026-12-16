@@ -4,7 +4,7 @@
 Licence: MIT Licence
 Author: Thomas Voegtlin
 Port Maintainer: WakiyamaP (Electrum-mona)
-Language: Python (>= 3.10)
+Language: Python (>= 3.11)
 Homepage: https://electrum-mona.org/
 ```
 
@@ -167,7 +167,7 @@ the key in [`pubkeys/wakiyamap.asc`](pubkeys/wakiyamap.asc)
 
 ```
 $ gpg --import pubkeys/wakiyamap.asc
-$ gpg --verify Electrum-MONA-x.y.z.tar.gz.asc Electrum-MONA-x.y.z.tar.gz
+$ gpg --verify electrum_mona-x.y.z.tar.gz.asc electrum_mona-x.y.z.tar.gz
 ```
 
 `Good signature from "wakiyamap ..."` and the fingerprint above mean the file is
