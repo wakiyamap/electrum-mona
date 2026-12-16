@@ -11,9 +11,6 @@ permissions:
 jobs:
   push-locale:
     name: "locale: upload to crowdin"
-    # Electrum-MONA uses the translations of upstream Electrum (see the "electrum-locale" git submodule).
-    # Only upstream pushes source strings to its crowdin project.
-    if: github.repository == 'spesmilo/electrum'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout (with submodules)
@@ -25,7 +22,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: 'pip'
           cache-dependency-path: contrib/requirements/requirements-ci.txt
 

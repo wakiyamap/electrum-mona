@@ -20,37 +20,37 @@ from aiorpcx import timeout_after, TaskTimeout
 from electrum_ecc import ECPrivkey
 import electrum_ecc as ecc
 
-import electrum_mona
-import electrum_mona.trampoline
-from electrum_mona import bitcoin
-from electrum_mona import util
-from electrum_mona import constants
-from electrum_mona import bip32
-from electrum_mona.network import Network, ProxySettings
-from electrum_mona import simple_config, lnutil
-from electrum_mona.bolt11 import encode_bolt11_invoice, BOLT11Addr
-from electrum_mona.bitcoin import sha256
-from electrum_mona.transaction import Transaction
-from electrum_mona.util import NetworkRetryManager, bfh, OldTaskGroup, EventListener, InvoiceError
-from electrum_mona.lnpeer import Peer
-from electrum_mona.lnpeer import CoopCloseFailure
-from electrum_mona.lntransport import LNPeerAddr
-from electrum_mona.crypto import privkey_to_pubkey
-from electrum_mona.lnutil import Keypair, PaymentFailure, LnFeatures, HTLCOwner, PaymentFeeBudget, RECEIVED
-from electrum_mona.lnchannel import ChannelState, PeerState, Channel, CF_ANNOUNCE_CHANNEL
-from electrum_mona.lnrouter import LNPathFinder, PathEdge, LNPathInconsistent
-from electrum_mona.channel_db import ChannelDB, InvalidGossipMsg
-from electrum_mona.lnworker import LNWallet, NoPathFound, SentHtlcInfo, PaySession, LNPeerManager
-from electrum_mona.lnmsg import encode_msg, decode_msg
-from electrum_mona import lnmsg
-from electrum_mona.logging import console_stderr_handler, Logger
-from electrum_mona.lnonion import OnionFailureCode, OnionRoutingFailure, OnionHopsDataSingle, OnionPacket, OnionParsingError
-from electrum_mona.lnutil import LOCAL, REMOTE, UpdateAddHtlc, RecvMPPResolution, RevocationStore
-from electrum_mona.invoices import PR_PAID, PR_UNPAID, PR_INFLIGHT, Invoice, PR_FAILED
-from electrum_mona.interface import GracefulDisconnect
-from electrum_mona.fee_policy import FeeTimeEstimates, FEE_ETA_TARGETS, FEERATE_PER_KW_MIN_RELAY_LIGHTNING
-from electrum_mona.mpp_split import split_amount_normal
-from electrum_mona.wallet import Abstract_Wallet, Standard_Wallet
+import electrum
+import electrum.trampoline
+from electrum import bitcoin
+from electrum import util
+from electrum import constants
+from electrum import bip32
+from electrum.network import Network, ProxySettings
+from electrum import simple_config, lnutil
+from electrum.bolt11 import encode_bolt11_invoice, BOLT11Addr
+from electrum.bitcoin import sha256
+from electrum.transaction import Transaction
+from electrum.util import NetworkRetryManager, bfh, OldTaskGroup, EventListener, InvoiceError
+from electrum.lnpeer import Peer, LN_P2P_NETWORK_TIMEOUT
+from electrum.lnpeer import CoopCloseFailure
+from electrum.lntransport import LNPeerAddr, LNTransport, LNResponderTransport, LightningPeerConnectionClosed
+from electrum.crypto import privkey_to_pubkey
+from electrum.lnutil import Keypair, PaymentFailure, LnFeatures, HTLCOwner, PaymentFeeBudget, RECEIVED
+from electrum.lnchannel import ChannelState, PeerState, Channel, CF_ANNOUNCE_CHANNEL
+from electrum.lnrouter import LNPathFinder, PathEdge, LNPathInconsistent
+from electrum.channel_db import ChannelDB, InvalidGossipMsg
+from electrum.lnworker import LNWallet, NoPathFound, SentHtlcInfo, PaySession, LNPeerManager
+from electrum.lnmsg import encode_msg, decode_msg
+from electrum import lnmsg
+from electrum.logging import console_stderr_handler, Logger
+from electrum.lnonion import OnionFailureCode, OnionRoutingFailure, OnionHopsDataSingle, OnionPacket, OnionParsingError
+from electrum.lnutil import LOCAL, REMOTE, UpdateAddHtlc, RecvMPPResolution
+from electrum.invoices import PR_PAID, PR_UNPAID, PR_INFLIGHT, Invoice, PR_FAILED
+from electrum.interface import GracefulDisconnect
+from electrum.fee_policy import FeeTimeEstimates, FEE_ETA_TARGETS
+from electrum.mpp_split import split_amount_normal
+from electrum.wallet import Abstract_Wallet, Standard_Wallet
 
 from .test_bitcoin import needs_test_with_all_chacha20_implementations
 from . import ElectrumTestCase, restore_wallet_from_text__for_unittest, lnhelpers
@@ -119,7 +119,7 @@ def send_trampoline_htlc_to_forward(
     outer_payment_secret: bytes,
     htlc_amount_msat: int,
     amt_to_forward: int,
-    inner_cltv_delta: int = 960,
+    inner_cltv_delta: int = 144,
     outgoing_node_id: bytes = None,
 ) -> UpdateAddHtlc:
     """Sends an htlc from w1 to w2 whose outer onion is a final hop to w2, claiming
@@ -129,7 +129,7 @@ def send_trampoline_htlc_to_forward(
     note: nothing constrains the outer onion's total_msat here. w2 is not the final
     recipient, so he has no invoice to validate such an htlc against.
     """
-    cltv_abs = w1.network.get_local_height() + 3000
+    cltv_abs = w1.network.get_local_height() + 500
     next_node_id = outgoing_node_id or privkey_to_pubkey(os.urandom(32))
     trampoline_hops_data = [
         OnionHopsDataSingle(payload={
@@ -143,7 +143,7 @@ def send_trampoline_htlc_to_forward(
             "payment_data": {"payment_secret": os.urandom(32), "total_msat": amt_to_forward},
         }),
     ]
-    trampoline_onion = electrum_mona.lnonion.new_onion_packet(
+    trampoline_onion = electrum.lnonion.new_onion_packet(
         [w2.node_keypair.pubkey, next_node_id],
         os.urandom(32),
         trampoline_hops_data,
@@ -156,7 +156,7 @@ def send_trampoline_htlc_to_forward(
         "payment_data": {"payment_secret": outer_payment_secret, "total_msat": htlc_amount_msat},
         "trampoline_onion_packet": {"trampoline_onion_packet": trampoline_onion.to_bytes()},
     })]
-    onion = electrum_mona.lnonion.new_onion_packet(
+    onion = electrum.lnonion.new_onion_packet(
         [w2.node_keypair.pubkey], os.urandom(32), hops_data, associated_data=payment_hash)
     return p1.send_htlc(
         chan=chan,
@@ -180,7 +180,7 @@ class TestPeer(ElectrumTestCase):
         self.GRAPH_DEFINITIONS = copy.deepcopy(lnhelpers._GRAPH_DEFINITIONS)
 
     async def asyncTearDown(self):
-        electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {}
+        electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {}
         await super().asyncTearDown()
 
     prepare_invoice = staticmethod(lnhelpers.prepare_invoice)
@@ -324,6 +324,50 @@ class TestPeerUtils(TestPeer):
             alice, _ = graph.peers.values()
             self.assertTrue(alice.features.supports(LnFeatures.OPTION_ZEROCONF_OPT))
 
+    async def test_initialized_future_resolves_on_failed_connection(self):
+        """The self.initialized future should raise the reason why the connection failed, so consumers
+        awaiting it don't wait until their timeout if the connection failed"""
+        lnworker = self.create_mock_lnwallet(name='alice')
+        remote_key = ECPrivkey.generate_random_key()
+        remote_pubkey = remote_key.get_public_key_bytes()
+
+        async def assert_initialized_raises(expected_exception, *, port: int):
+            peer_addr = LNPeerAddr('127.0.0.1', port, remote_pubkey)
+            transport = LNTransport(lnworker.node_keypair.privkey, peer_addr, e_proxy=None)
+            peer = Peer(lnworker, remote_pubkey, transport)
+            main_loop_task = asyncio.create_task(peer.main_loop())
+            try:
+                async with timeout_after(LN_P2P_NETWORK_TIMEOUT // 5):
+                    with self.assertRaises(expected_exception):
+                        await peer.initialized
+                    await main_loop_task
+                self.assertTrue(peer.got_disconnected.is_set())
+            finally:
+                if not main_loop_task.done():
+                    main_loop_task.cancel()
+
+        async def start_remote(*, disconnect_after_handshake: bool) -> asyncio.Server:
+            async def cb(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+                await LNResponderTransport(remote_key.get_secret_bytes(), reader, writer).handshake()
+                if not disconnect_after_handshake:
+                    await reader.read()  # stay connected until they hang up, but never send init
+                writer.close()
+            return await asyncio.start_server(cb, '127.0.0.1', port=None)
+
+        with self.subTest("connection refused"):
+            await assert_initialized_raises(ConnectionRefusedError, port=lnhelpers.find_free_port())
+
+        with self.subTest("remote disconnects after the handshake"):
+            async with await start_remote(disconnect_after_handshake=True) as server:
+                port = server.sockets[0].getsockname()[1]
+                await assert_initialized_raises(LightningPeerConnectionClosed, port=port)
+
+        with self.subTest("remote never sends init"):
+            async with await start_remote(disconnect_after_handshake=False) as server:
+                port = server.sockets[0].getsockname()[1]
+                with mock.patch('electrum.lnpeer.LN_P2P_NETWORK_TIMEOUT', 0.2):
+                    await assert_initialized_raises(asyncio.TimeoutError, port=port)
+
 
 class TestPeerDirect(TestPeer):
 
@@ -442,7 +486,7 @@ class TestPeerDirect(TestPeer):
                 if last_rev_secret is None:
                     revnum_for_secret = oldest_unrevoked_remote_ctn % (2**48)
                     if revnum_delta <= 0:
-                        last_rev_secret = chan.revocation_store.retrieve_secret(RevocationStore.START_INDEX - revnum_for_secret + 1)
+                        last_rev_secret = chan.revocation_store.get_secret(revnum_for_secret - 1)
                     else:  # Alice is using *magic* here, i.e. cheating: she uses Bob's channel to learn future unrevealed secrets
                         last_rev_secret, _point = bob_channel.get_secret_and_point(LOCAL, revnum_for_secret - 1)
                 p1.send_message(
@@ -647,7 +691,7 @@ class TestPeerDirect(TestPeer):
         if test_trampoline:
             await self._activate_trampoline(w1)
             # declare bob as trampoline node
-            electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+            electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
                 'bob': LNPeerAddr(host="127.0.0.1", port=9735, pubkey=w2.node_keypair.pubkey),
             }
 
@@ -753,23 +797,23 @@ class TestPeerDirect(TestPeer):
 
             async def try_pay_with_too_low_final_cltv_delta(lnaddr, w1=w1, w2=w2):
                 self.assertEqual(PR_UNPAID, w2.get_payment_status(lnaddr.paymenthash, direction=RECEIVED))
-                assert lnaddr.get_min_final_cltv_delta() == 2000  # what the receiver expects
-                lnaddr.tags = [tag for tag in lnaddr.tags if tag[0] != 'c'] + [['c', 960]]
+                assert lnaddr.get_min_final_cltv_delta() == 400  # what the receiver expects
+                lnaddr.tags = [tag for tag in lnaddr.tags if tag[0] != 'c'] + [['c', 144]]
                 b11 = encode_bolt11_invoice(lnaddr, w2.node_keypair.privkey)
                 pay_req = Invoice.from_bech32(b11)
-                assert pay_req._lnaddr.get_min_final_cltv_delta() == 960  # what w1 will use to pay
+                assert pay_req._lnaddr.get_min_final_cltv_delta() == 144  # what w1 will use to pay
                 result, log = await w1.pay_invoice(pay_req)
                 if not result:
                     raise PaymentFailure()
                 raise PaymentDone()
 
             # create invoice with high min final cltv delta
-            lnaddr, _pay_req = self.prepare_invoice(w2, min_final_cltv_delta=2000)
+            lnaddr, _pay_req = self.prepare_invoice(w2, min_final_cltv_delta=400)
 
             if test_trampoline:
                 await self._activate_trampoline(w1)
                 # declare bob as trampoline node
-                electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+                electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
                     'bob': LNPeerAddr(host="127.0.0.1", port=9735, pubkey=w2.node_keypair.pubkey),
                 }
 
@@ -813,7 +857,7 @@ class TestPeerDirect(TestPeer):
             if test_trampoline:
                 await self._activate_trampoline(w1)
                 # declare bob as trampoline node
-                electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+                electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
                     'bob': LNPeerAddr(host="127.0.0.1", port=9735, pubkey=w2.node_keypair.pubkey),
                 }
 
@@ -844,7 +888,7 @@ class TestPeerDirect(TestPeer):
                 await self._activate_trampoline(w1)
                 await self._activate_trampoline(w2)
                 # declare bob as trampoline node
-                electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+                electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
                     'bob': LNPeerAddr(host="127.0.0.1", port=9735, pubkey=w2.node_keypair.pubkey),
                 }
 
@@ -896,7 +940,7 @@ class TestPeerDirect(TestPeer):
             if test_trampoline:
                 await self._activate_trampoline(w1)
                 # declare bob as trampoline node
-                electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+                electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
                     'bob': LNPeerAddr(host="127.0.0.1", port=9735, pubkey=w2.node_keypair.pubkey),
                 }
 
@@ -1273,7 +1317,7 @@ class TestPeerDirect(TestPeer):
             await util.wait_for2(p1.initialized, 1)
             await util.wait_for2(p2.initialized, 1)
             w2.features |= LnFeatures.BASIC_MPP_OPT
-            lnaddr1, _pay_req = self.prepare_invoice(w2, amount_msat=10_000, min_final_cltv_delta=960)
+            lnaddr1, _pay_req = self.prepare_invoice(w2, amount_msat=10_000, min_final_cltv_delta=144)
             self.assertTrue(lnaddr1.get_features().supports(LnFeatures.BASIC_MPP_OPT))
             route = (await w1.create_routes_from_invoice(amount_msat=10_000, decoded_invoice=lnaddr1))[0][0].route
 
@@ -1285,7 +1329,7 @@ class TestPeerDirect(TestPeer):
                 total_msat=lnaddr1.get_amount_msat(),
                 payment_hash=lnaddr1.paymenthash,
                 # this htlc is valid and will get accepted, but it shouldn't get settled
-                min_final_cltv_delta=2000,
+                min_final_cltv_delta=400,
                 payment_secret=lnaddr1.payment_secret,
             )
             await asyncio.sleep(0.1)
@@ -1296,7 +1340,7 @@ class TestPeerDirect(TestPeer):
                 amount_msat=9_999,
                 total_msat=lnaddr1.get_amount_msat(),
                 payment_hash=lnaddr1.paymenthash,
-                # this htlc will get failed directly as the cltv is too close to expiry (< 960)
+                # this htlc will get failed directly as the cltv is too close to expiry (< 144)
                 min_final_cltv_delta=1,
                 payment_secret=lnaddr1.payment_secret,
             )
@@ -1444,7 +1488,7 @@ class TestPeerDirect(TestPeer):
                     outer_payment_secret=os.urandom(32),
                     htlc_amount_msat=2000,
                     amt_to_forward=1000,
-                    inner_cltv_delta=959,  # monacoin: forwarding_cltv_delta is 960
+                    inner_cltv_delta=143,
                     outgoing_node_id=w1.node_keypair.pubkey,
                 )
                 await self.wait_until(lambda: htlc_tracker.num_failed == 1)
@@ -1457,12 +1501,12 @@ class TestPeerDirect(TestPeer):
                     outer_payment_secret=os.urandom(32),
                     htlc_amount_msat=2000,
                     amt_to_forward=1000,
-                    inner_cltv_delta=960,
+                    inner_cltv_delta=144,
                     outgoing_node_id=w1.node_keypair.pubkey,
                 )
                 await self.wait_until(lambda: forwarded_htlcs)
-                # 960 minus one block, because _maybe_forward_trampoline skews the height towards the past
-                self.assertEqual(959, incoming_htlc.cltv_abs - forwarded_htlcs[0].cltv_abs)
+                # 144 minus one block, because _maybe_forward_trampoline skews the height towards the past
+                self.assertEqual(143, incoming_htlc.cltv_abs - forwarded_htlcs[0].cltv_abs)
 
             raise SuccessfulTest()
 
@@ -1574,7 +1618,7 @@ class TestPeerDirect(TestPeer):
             if test_trampoline:
                 await self._activate_trampoline(alice_wallet)
                 # declare bob as trampoline node
-                electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+                electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
                     'bob': LNPeerAddr(host="127.0.0.1", port=9735, pubkey=bob_wallet.node_keypair.pubkey),
                 }
 
@@ -1588,7 +1632,7 @@ class TestPeerDirect(TestPeer):
                     amount_msat=lnaddr1.get_amount_msat() // 4,
                     total_msat=lnaddr1.get_amount_msat(),
                     payment_hash=lnaddr1.paymenthash,
-                    min_final_cltv_delta=2000,
+                    min_final_cltv_delta=400,
                     payment_secret=lnaddr1.payment_secret,
                 )
                 alice_peer.pay(  # htlc 2
@@ -1597,7 +1641,7 @@ class TestPeerDirect(TestPeer):
                     amount_msat=lnaddr1.get_amount_msat() // 4,
                     total_msat=lnaddr1.get_amount_msat(),
                     payment_hash=lnaddr1.paymenthash,
-                    min_final_cltv_delta=2000,
+                    min_final_cltv_delta=400,
                     payment_secret=lnaddr1.payment_secret,
                 )
                 await asyncio.sleep(bob_wallet.MPP_EXPIRY // 2)  # give bob time to receive the htlc
@@ -1653,7 +1697,7 @@ class TestPeerDirect(TestPeer):
                 self.assertIsNone(coop_fail)
                 self.assertEqual((chan_ab._state, chan_ba._state), (ChannelState.CLOSING, ChannelState.CLOSING))
 
-    @mock.patch('electrum_mona.lnpeer.LN_P2P_NETWORK_TIMEOUT', 0.05)
+    @mock.patch('electrum.lnpeer.LN_P2P_NETWORK_TIMEOUT', 0.05)
     async def test_modern_shutdown_no_overlap(self):
         for alice_closes in [True, False]:
             with self.subTest(alice_closes=alice_closes):
@@ -1739,8 +1783,7 @@ class TestPeerDirect(TestPeer):
             await util.wait_for2(p1.initialized, 1)
             await util.wait_for2(p2.initialized, 1)
             # update_fee without commitment_signed
-            # monacoin: the test channels use upstream's feerate, which is below our min relay feerate
-            feerate = max(alice_channel.get_latest_feerate(LOCAL), FEERATE_PER_KW_MIN_RELAY_LIGHTNING) + 1
+            feerate = alice_channel.get_latest_feerate(LOCAL) + 1
             alice_channel.update_fee(feerate, True)
             p1.send_message("update_fee", channel_id=alice_channel.channel_id, feerate_per_kw=feerate)
             await util.wait_for2(p1.close_channel(alice_channel.channel_id), 5)
@@ -1748,6 +1791,49 @@ class TestPeerDirect(TestPeer):
         gath = asyncio.gather(close(), p1._message_loop(), p2._message_loop(), p1.htlc_switch(), p2.htlc_switch())
         with self.assertRaises(SuccessfulTest):
             await gath
+
+    async def test_shutdown_with_uncommitted_htlc(self):
+        """Bob sends update_add_htlc and then shutdown, without a commitment_signed in between.
+        Alice must not sign a closing tx before that htlc is resolved: Bob could still commit to the htlc
+        and have Alice fulfill it, while holding her signature for the balances from before the htlc.
+        """
+        graph = self.prepare_chans_and_peers_in_graph(self.GRAPH_DEFINITIONS['single_chan'])
+        p1, p2 = graph.peers.values()
+        w1, w2 = graph.workers.values()
+        w1.network.config.TEST_SHUTDOWN_FEE = w2.network.config.TEST_SHUTDOWN_FEE = 1000
+        alice_channel = graph.channels[('alice', 'bob')][0]
+        bob_channel = graph.channels[('bob', 'alice')][0]
+        alice_sat, bob_sat = alice_channel.balance(LOCAL) // 1000, alice_channel.balance(REMOTE) // 1000
+        lnaddr, pay_req = self.prepare_invoice(w1)
+        amount_sat = lnaddr.get_amount_msat() // 1000
+        async def close():
+            await util.wait_for2(p1.initialized, 1)
+            await util.wait_for2(p2.initialized, 1)
+            route = (await w2.create_routes_from_invoice(lnaddr.get_amount_msat(), decoded_invoice=lnaddr))[0][0].route
+            with (mock.patch.object(p2, 'maybe_send_commitment', return_value=False),
+                  mock.patch.object(bob_channel, 'has_pending_changes', return_value=False),
+                  mock.patch.object(p1, 'send_message', wraps=p1.send_message) as alice_send_message):
+                p2.pay(route=route,
+                       chan=bob_channel,
+                       amount_msat=lnaddr.get_amount_msat(),
+                       total_msat=lnaddr.get_amount_msat(),
+                       payment_hash=lnaddr.paymenthash,
+                       min_final_cltv_delta=lnaddr.get_min_final_cltv_delta(),
+                       payment_secret=lnaddr.payment_secret)
+                close_task = asyncio.create_task(p2.close_channel(bob_channel.channel_id))
+                while alice_channel.get_state() == ChannelState.OPEN:
+                    await asyncio.sleep(0.01)
+                self.assertTrue(alice_channel.has_unsettled_htlcs())
+                self.assertNotIn('closing_signed', [call.args[0] for call in alice_send_message.call_args_list])
+            # Bob now commits to the htlc. Alice fulfills it, and only then signs the closing tx.
+            await util.wait_for2(close_task, 5)
+            raise SuccessfulTest()
+        gath = asyncio.gather(close(), p1._message_loop(), p2._message_loop(), p1.htlc_switch(), p2.htlc_switch())
+        with self.assertRaises(SuccessfulTest):
+            await gath
+        self.assertEqual(PR_PAID, w1.get_payment_status(lnaddr.paymenthash, direction=RECEIVED))
+        closing_tx = w2.network.tx_queue.get_nowait()  # type: Transaction
+        self.assertEqual({alice_sat + amount_sat - 1000, bob_sat - amount_sat}, {o.value for o in closing_tx.outputs()})
 
     async def test_warning(self):
         graph = self.prepare_chans_and_peers_in_graph(self.GRAPH_DEFINITIONS['single_chan'])
@@ -2005,7 +2091,7 @@ class TestPeerDirect(TestPeer):
             alice_p, bob_p = graph.peers.values()
             alice_w, bob_w = graph.workers.values()
 
-            lnaddr, pay_req = self.prepare_invoice(bob_w, min_final_cltv_delta=1000)
+            lnaddr, pay_req = self.prepare_invoice(bob_w, min_final_cltv_delta=150)
             del bob_w._preimages[pay_req.rhash]  # del preimage so bob doesn't settle
             payment_key = bob_w._get_payment_key(lnaddr.paymenthash).hex()
 
@@ -2037,7 +2123,7 @@ class TestPeerDirect(TestPeer):
             if test_trampoline:
                 await self._activate_trampoline(alice_w)
                 # declare bob as trampoline node
-                electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+                electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
                     'bob': LNPeerAddr(host="127.0.0.1", port=9735, pubkey=bob_w.node_keypair.pubkey),
                 }
 
@@ -2071,7 +2157,7 @@ class TestPeerDirect(TestPeer):
         alice_p, bob_p, alice_w, bob_w = self.prepare_peers(alice_channel, bob_channel)
 
         await self._activate_trampoline(alice_w)
-        electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+        electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
             'bob': LNPeerAddr(host="127.0.0.1", port=9735, pubkey=bob_w.node_keypair.pubkey),
         }
 
@@ -2141,12 +2227,12 @@ class TestPeerDirect(TestPeer):
             if test_trampoline:
                 await self._activate_trampoline(w1)
                 # declare bob as trampoline node
-                electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+                electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
                     'bob': LNPeerAddr(host="127.0.0.1", port=9735, pubkey=w2.node_keypair.pubkey),
                 }
 
             preimage = os.urandom(32)
-            lnaddr, pay_req = self.prepare_invoice(w2, payment_preimage=preimage, min_final_cltv_delta=960)
+            lnaddr, pay_req = self.prepare_invoice(w2, payment_preimage=preimage, min_final_cltv_delta=144)
 
             # delete preimage, this would fail the htlcs if payment_hash wasn't in dont_expire_htlcs
             del w2._preimages[pay_req.rhash]
@@ -2173,13 +2259,13 @@ class TestPeerDirect(TestPeer):
                 await asyncio.sleep(0.25)  # give w2 some time to do mistakes
                 self.assertEqual(w2.received_mpp_htlcs[payment_key.hex()].resolution, RecvMPPResolution.COMPLETE)
                 if test_expiry:
-                    # we set an expiry delta of 20 blocks before expiry, htlc expiry should be +960 current height
+                    # we set an expiry delta of 20 blocks before expiry, htlc expiry should be +144 current height
                     # so adding some blocks should get the htlcs failed
                     w2.network.blockchain()._height += 50
                     await asyncio.sleep(0.1)
-                    # the htlcs should not get failed yet as 960-50 > 20
+                    # the htlcs should not get failed yet as 144-50 > 20
                     self.assertEqual(w2.received_mpp_htlcs[payment_key.hex()].resolution, RecvMPPResolution.COMPLETE)
-                    w2.network.blockchain()._height += 891
+                    w2.network.blockchain()._height += 75
                     return  # the htlcs should get failed and pay should return PaymentFailure
 
                 # saving the preimage should let the htlcs get fulfilled
@@ -2230,7 +2316,7 @@ class TestPeerForwarding(TestPeer):
 
         async def pay(lnaddr, pay_req):
             self.assertEqual(PR_UNPAID, graph.workers['alice'].get_payment_status(lnaddr.paymenthash, direction=RECEIVED))
-            with mock.patch('electrum_mona.mpp_split.split_amount_normal',
+            with mock.patch('electrum.mpp_split.split_amount_normal',
                                 side_effect=mocked_split_amount_normal):
                 result, log = await graph.workers['bob'].pay_invoice(pay_req)
             self.assertTrue(result)
@@ -2585,7 +2671,7 @@ class TestPeerForwarding(TestPeer):
 
     async def test_payment_multipart_trampoline_e2e(self):
         graph = self.prepare_chans_and_peers_in_graph(self.GRAPH_DEFINITIONS['square_graph'])
-        electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+        electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
             graph.workers['bob'].name: LNPeerAddr(host="127.0.0.1", port=9735, pubkey=graph.workers['bob'].node_keypair.pubkey),
             graph.workers['carol'].name: LNPeerAddr(host="127.0.0.1", port=9735, pubkey=graph.workers['carol'].node_keypair.pubkey),
         }
@@ -2595,7 +2681,7 @@ class TestPeerForwarding(TestPeer):
 
     async def test_payment_multipart_trampoline_legacy(self):
         graph = self.prepare_chans_and_peers_in_graph(self.GRAPH_DEFINITIONS['square_graph'])
-        electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+        electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
             graph.workers['bob'].name: LNPeerAddr(host="127.0.0.1", port=9735, pubkey=graph.workers['bob'].node_keypair.pubkey),
             graph.workers['carol'].name: LNPeerAddr(host="127.0.0.1", port=9735, pubkey=graph.workers['carol'].node_keypair.pubkey),
         }
@@ -2693,12 +2779,12 @@ class TestPeerForwarding(TestPeer):
         peers = graph.peers.values()
 
         # declare routing nodes as trampoline nodes
-        electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {}
+        electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {}
         for name in trampoline_forwarders:
             user_w = graph.workers[name]
             user_w.config.EXPERIMENTAL_LN_FORWARD_TRAMPOLINE_PAYMENTS = True
             peer_addr = LNPeerAddr(host="127.0.0.1", port=9735, pubkey=user_w.node_keypair.pubkey)
-            electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS[user_w.name] = peer_addr
+            electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS[user_w.name] = peer_addr
 
         for user in trampoline_users:
             user_w = graph.workers[user]
@@ -2941,14 +3027,14 @@ class TestPeerForwarding(TestPeer):
             new_payload['amt_to_forward'] = amt_to_forward
             modified_hops_data[0] = dataclasses.replace(modified_hops_data[0], payload=new_payload)
             self.logger.debug(f"{modified_hops_data=}\nsent_{hops_data=}")
-            modified_trampoline_onion = electrum_mona.lnonion.new_onion_packet(
+            modified_trampoline_onion = electrum.lnonion.new_onion_packet(
                 payment_path_pubkeys,
                 session_key,
                 modified_hops_data,
                 **kwargs
             )
             # return the unmodified onion
-            return electrum_mona.lnonion.new_onion_packet(
+            return electrum.lnonion.new_onion_packet(
                 payment_path_pubkeys,
                 session_key,
                 hops_data,
@@ -2969,7 +3055,7 @@ class TestPeerForwarding(TestPeer):
                 }
                 hops_data[0] = dataclasses.replace(hops_data[0], payload=MappingProxyType(new_payload))
                 modified_trampoline_onion = None
-            return electrum_mona.lnonion.new_onion_packet(
+            return electrum.lnonion.new_onion_packet(
                 payment_path_pubkeys,
                 session_key,
                 hops_data,
@@ -2980,8 +3066,8 @@ class TestPeerForwarding(TestPeer):
         alice = graph.workers['alice']
         alice.config.INITIAL_TRAMPOLINE_FEE_LEVEL = 6  # set high so the first attempt would succeed
         with self.assertRaises(PaymentFailure):
-            with mock.patch('electrum_mona.trampoline.new_onion_packet', side_effect=modified_new_onion_packet_trampoline), \
-                    mock.patch('electrum_mona.lnworker.new_onion_packet', side_effect=modified_new_onion_packet_lnworker):
+            with mock.patch('electrum.trampoline.new_onion_packet', side_effect=modified_new_onion_packet_trampoline), \
+                    mock.patch('electrum.lnworker.new_onion_packet', side_effect=modified_new_onion_packet_lnworker):
                         await self._run_trampoline_payment(graph, attempts=1)
         bob_alice_channel = graph.channels[('bob', 'alice')][0]
         bob_hm = bob_alice_channel.hm
@@ -3003,13 +3089,13 @@ class TestPeerForwarding(TestPeer):
                 payment_data['total_msat'] *= 2  # bob should expect double the amount she actually receives
                 payload['payment_data'] = payment_data
                 hops_data[-1] = dataclasses.replace(hops_data[-1], payload=payload)
-            return electrum_mona.lnonion.new_onion_packet(payment_path_pubkeys, session_key, hops_data, **kwargs)
+            return electrum.lnonion.new_onion_packet(payment_path_pubkeys, session_key, hops_data, **kwargs)
 
         graph = self.create_square_graph(direct=False, is_legacy=True)
         alice = graph.workers['alice']
         alice.config.INITIAL_TRAMPOLINE_FEE_LEVEL = 6  # set high so the payment would succeed if bob forwarded
         with self.assertLogs('electrum', level='INFO') as logs, self.assertRaises(NoPathFound):
-            with mock.patch('electrum_mona.lnworker.new_onion_packet', side_effect=modified_new_onion_packet_lnworker):
+            with mock.patch('electrum.lnworker.new_onion_packet', side_effect=modified_new_onion_packet_lnworker):
                 await self._run_trampoline_payment(graph, attempts=1)
         self.assertTrue(any('MPP TIMEOUT' in record.getMessage() for record in logs.records))
         bob_carol_channel = graph.channels[('bob', 'carol')][0]
@@ -3066,7 +3152,7 @@ class TestPeerForwarding(TestPeer):
             if test_trampoline:
                 # trampoline forwarder
                 graph.workers['bob'].config.EXPERIMENTAL_LN_FORWARD_TRAMPOLINE_PAYMENTS = True
-                electrum_mona.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
+                electrum.trampoline._TRAMPOLINE_NODES_UNITTESTS = {
                     graph.workers['bob'].name: LNPeerAddr(host="127.0.0.1", port=9735, pubkey=graph.workers['bob'].node_keypair.pubkey),
                 }
                 # trampoline users

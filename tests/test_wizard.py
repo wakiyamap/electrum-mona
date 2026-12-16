@@ -1,20 +1,20 @@
 import os
 from unittest import mock
 
-from electrum_mona import SimpleConfig
-from electrum_mona.interface import ServerAddr
-from electrum_mona.keystore import bip44_derivation, Hardware_KeyStore, KeyStore, BIP32_KeyStore
-from electrum_mona.network import NetworkParameters, ProxySettings
-from electrum_mona.plugin import Plugins, DeviceInfo, Device
-from electrum_mona.wizard import ServerConnectWizard, NewWalletWizard, WizardViewState, KeystoreWizard
-from electrum_mona.daemon import Daemon
-from electrum_mona.wallet import Abstract_Wallet, Deterministic_Wallet, restore_wallet_from_text
-from electrum_mona import util
-from electrum_mona.util import InvalidPassword
-from electrum_mona import slip39
-from electrum_mona.bip32 import KeyOriginInfo
-from electrum_mona import keystore
-from electrum_mona.storage import WalletStorage
+from electrum import SimpleConfig
+from electrum.interface import ServerAddr
+from electrum.keystore import bip44_derivation, Hardware_KeyStore, KeyStore, BIP32_KeyStore
+from electrum.network import NetworkParameters, ProxySettings
+from electrum.plugin import Plugins, DeviceInfo, Device
+from electrum.wizard import ServerConnectWizard, NewWalletWizard, WizardViewState, KeystoreWizard
+from electrum.daemon import Daemon
+from electrum.wallet import Abstract_Wallet, Deterministic_Wallet, restore_wallet_from_text
+from electrum import util
+from electrum.util import InvalidPassword
+from electrum import slip39
+from electrum.bip32 import KeyOriginInfo
+from electrum import keystore
+from electrum.storage import WalletStorage
 
 from . import ElectrumTestCase
 from .test_wallet_vertical import UNICODE_HORROR, WalletIntegrityHelper
@@ -119,15 +119,17 @@ class ServerConnectWizardTestCase(WizardTestCase):
         v = w.resolve_next(v_init.view, d)
         self.assertEqual('proxy_config', v.view)
         self.assertFalse(self.config.cv.NETWORK_AUTO_CONNECT.is_set())
-        d_proxy = {'enabled': False}
+        d_proxy = {'enabled': False, 'user': 'alice', 'password': 'proxy-secret'}
         d.update({'proxy': d_proxy})
-        v = w.resolve_next(v.view, d)
+        with self.assertLogs('electrum.wizard', level='DEBUG') as logs:
+            v = w.resolve_next(v.view, d)
 
-        w._daemon.network.reset()
-        self.assertEqual('server_config', v.view)
-        d.update({'server': 'localhost:1:t'})
-        self.assertTrue(w.is_last_view(v.view, d))
-        v = w.resolve_next(v.view, d)
+            w._daemon.network.reset()
+            self.assertEqual('server_config', v.view)
+            d.update({'server': 'localhost:1:t'})
+            self.assertTrue(w.is_last_view(v.view, d))
+            v = w.resolve_next(v.view, d)
+        self.assertNotIn('proxy-secret', '\n'.join(logs.output))
 
         serverobj = ServerAddr.from_str_with_inference('localhost:1:t')
         self.assertTrue(w._daemon.network.run_called)

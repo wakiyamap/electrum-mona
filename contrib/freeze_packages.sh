@@ -3,12 +3,12 @@
 
 set -e
 
-venv_dir=~/.electrum-mona-venv
+venv_dir=~/.electrum-venv
 contrib="$(dirname "$0")"
 
 # note: we should not use a higher version of python than what the binaries bundle
 if [[ ! "$SYSTEM_PYTHON" ]] ; then
-    SYSTEM_PYTHON=$(which python3.10) || printf ""
+    SYSTEM_PYTHON=$(which python3.11) || printf ""
 else
     SYSTEM_PYTHON=$(which "$SYSTEM_PYTHON") || printf ""
 fi

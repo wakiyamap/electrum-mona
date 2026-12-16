@@ -4,14 +4,14 @@
 
 import asyncio
 
-from electrum_mona import blockchain, util
-from electrum_mona.blockchain import Blockchain
-from electrum_mona.fee_policy import FeeTimeEstimates, FEE_ETA_TARGETS
-from electrum_mona.interface import Interface, ServerAddr
-from electrum_mona.simple_config import SimpleConfig
-from electrum_mona.transaction import Transaction
-from electrum_mona.util import OldTaskGroup
-from electrum_mona.wallet import Abstract_Wallet
+from electrum import blockchain, util, network
+from electrum.blockchain import Blockchain
+from electrum.fee_policy import FeeTimeEstimates, FEE_ETA_TARGETS
+from electrum.interface import Interface, ServerAddr
+from electrum.simple_config import SimpleConfig
+from electrum.transaction import Transaction
+from electrum.util import OldTaskGroup
+from electrum.wallet import Abstract_Wallet
 
 from .toyserver import ToyServer
 
@@ -37,7 +37,7 @@ class ToyNetwork:
         self.bc_mgr = blockchain.BlockchainManager.from_config(self.config)
         self.proxy = None
         self.debug = True
-        self.bhi_lock = asyncio.Lock()
+        self.bhi_lock = util.AsyncPriorityLock()
         self.interface = None  # type: Interface | None
 
         self.relay_fee = None  # type: int | None  # sat/kbyte, set from the server on connect
@@ -83,11 +83,12 @@ class ToyNetwork:
     def start_gossip(self):
         pass
     def blockchain(self) -> Blockchain:
-        return self.interface.blockchain
-    def get_local_height(self) -> int:
-        return self.blockchain().height()
+        return self.interface._blockchain
     def is_connected(self) -> bool:
         return True
+
+    get_local_height = network.Network.get_local_height
+    get_server_height = network.Network.get_server_height
 
     # the wallet and the txbatcher broadcast through the network:
 

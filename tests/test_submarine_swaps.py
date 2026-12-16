@@ -6,23 +6,23 @@ from unittest import mock
 
 from electrum_ecc import ECPrivkey
 
-from electrum_mona import bitcoin, util
-from electrum_mona.address_synchronizer import TX_HEIGHT_LOCAL
-from electrum_mona.bitcoin import COIN, DUST_LIMIT_P2WSH
-from electrum_mona.util import bfh, now
-from electrum_mona.crypto import sha256
-from electrum_mona.lnonion import OnionRoutingFailure
-from electrum_mona.lnutil import generate_random_keypair
-from electrum_mona.plugins.swapserver.server import HttpSwapServer
-from electrum_mona.plugins.swapserver.swapserver import SwapServerPlugin
-from electrum_mona.simple_config import SimpleConfig
-from electrum_mona.submarine_swaps import (
+from electrum import bitcoin, util
+from electrum.address_synchronizer import TX_HEIGHT_LOCAL
+from electrum.bitcoin import COIN, DUST_LIMIT_P2WSH
+from electrum.util import bfh, now
+from electrum.crypto import sha256
+from electrum.lnonion import OnionRoutingFailure
+from electrum.lnutil import generate_random_keypair
+from electrum.plugins.swapserver.server import HttpSwapServer
+from electrum.plugins.swapserver.swapserver import SwapServerPlugin
+from electrum.simple_config import SimpleConfig
+from electrum.submarine_swaps import (
     SwapManager, SwapData, NostrTransport, SwapServerTransport, LOCKTIME_DELTA_REFUND,
     MIN_LOCKTIME_DELTA_FOR_CLAIM, SPENDER_FINALITY_DELAY, _construct_swap_scriptcode)
-from electrum_mona.transaction import (
+from electrum.transaction import (
     PartialTransaction, PartialTxOutput, Transaction, TxOutput, TxOutpoint)
-from electrum_mona.txbatcher import TxBatcher
-from electrum_mona.wallet import Standard_Wallet, Wallet, Abstract_Wallet
+from electrum.txbatcher import TxBatcher
+from electrum.wallet import Standard_Wallet, Wallet, Abstract_Wallet
 
 from . import ElectrumTestCase
 from .toyserver.testcase import ToyServerTestCase
@@ -323,6 +323,22 @@ class TestSwapClaim(ToyServerTestCase):
         self.assertEqual(swap.onchain_amount, txin.value_sats())
         self.assertEqual(swap.funding_txid, swap._funding_prevout.txid.hex())
 
+    async def test_forward_swap_drops_queued_funding_when_failing_the_swap(self):
+        """The htlcs arrived, but the funding output was still queued when the swap expired.
+        Failing the htlcs must drop it: else we could pay it later, and the server would
+        claim it with the preimage after getting its lightning payment back.
+        """
+        swap = self.create_forward_swap(onchain_amount=100_000)
+        self.wallet.txbatcher.SLEEP_INTERVAL = 1000  # the batch does not run on its own
+        await self.sm.hold_invoice_callback(swap.payment_hash)
+        batch = self.wallet.txbatcher.tx_batches['swaps']
+        await self.mine_until_swap_expires(swap)
+        await self.sm._claim_swap(swap)
+        self.assertNotIn(swap.payment_hash, self.wallet.lnworker.hold_invoice_callbacks)
+        self.assertEqual([], batch.batch_payments)
+        await batch.run_iteration()
+        self.assertEqual([], self.utxos_at_lockup_address(swap))
+
     async def test_forward_swap_stops_watching_after_claim_tx_is_deeply_confirmed(self):
         """Once the server's claim tx is confirmed deeply, the swap is done: we stop watching the
         lockup address and release the hold invoice, instead of watching it forever.
@@ -449,7 +465,7 @@ class TestSwapClaim(ToyServerTestCase):
         transport = MockSwapServerTransport(config=self.alice.config, sm=self.sm)
         # the hold invoice is created with a 300s expiry, so this is one second past it
         expired_clock = now() + 301
-        with mock.patch('electrum_mona.submarine_swaps.now', lambda: expired_clock):
+        with mock.patch('electrum.submarine_swaps.now', lambda: expired_clock):
             funding_txid = await self.sm.wait_for_htlcs_and_broadcast(
                 transport=transport, swap=swap, invoice=self.invoice, tx=tx)
         # we sent the request to the server
@@ -593,7 +609,7 @@ class TestSwapClaim(ToyServerTestCase):
 
         await self.restart_txbatcher()
         await self.sm._claim_swap(swap)
-        batch = self.wallet.txbatcher.tx_batches['swaps']
+        batch = self.wallet.txbatcher.tx_batches['swaps_contested']
         self.assertIn(swap._funding_prevout, batch.batch_inputs)
 
         # with the sweep info back, the claim tx can still be replaced, e.g. to bump its fee

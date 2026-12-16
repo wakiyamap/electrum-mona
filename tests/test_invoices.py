@@ -1,15 +1,15 @@
 import os
 import time
 
-from electrum_mona import util
-from electrum_mona.simple_config import SimpleConfig
-from electrum_mona.wallet import Standard_Wallet, Abstract_Wallet
-from electrum_mona.bolt11 import BOLT11DecodeException
-from electrum_mona.invoices import PR_UNPAID, PR_PAID, PR_UNCONFIRMED, PR_BROADCASTING, BaseInvoice, Invoice, LN_EXPIRY_NEVER
-from electrum_mona.address_synchronizer import TX_HEIGHT_UNCONFIRMED
-from electrum_mona.transaction import Transaction, PartialTxOutput
-from electrum_mona.util import TxMinedInfo, InvoiceError
-from electrum_mona.fee_policy import FixedFeePolicy
+from electrum import util
+from electrum.simple_config import SimpleConfig
+from electrum.wallet import Standard_Wallet, Abstract_Wallet
+from electrum.bolt11 import BOLT11DecodeException
+from electrum.invoices import PR_UNPAID, PR_PAID, PR_UNCONFIRMED, PR_BROADCASTING, BaseInvoice, Invoice, LN_EXPIRY_NEVER
+from electrum.address_synchronizer import TX_HEIGHT_UNCONFIRMED
+from electrum.transaction import Transaction, PartialTxOutput
+from electrum.util import TxMinedInfo, InvoiceError
+from electrum.fee_policy import FixedFeePolicy
 
 from . import ElectrumTestCase
 from . import restore_wallet_from_text__for_unittest
@@ -254,8 +254,12 @@ class TestBaseInvoice(ElectrumTestCase):
             )
         with self.assertRaises(TypeError):
             invoice.time = "asd"
+        with self.assertRaisesRegex(InvoiceError, "'time' field is out-of-bounds"):
+            invoice.time = 2**50
         with self.assertRaises(TypeError):
             invoice.exp = "asd"
+        with self.assertRaisesRegex(InvoiceError, "'exp' field is out-of-bounds"):
+            invoice.exp = 2 ** 50
 
     async def test_malformed_route_tag_is_rejected(self):
         # A bolt11 invoice with a malformed 'r' tag used to decode fine (the tag was silently

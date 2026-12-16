@@ -10,21 +10,21 @@ import asyncio
 from unittest import mock
 from pathlib import Path
 
-from electrum_mona.storage import WalletStorage
-from electrum_mona.wallet_db import FINAL_SEED_VERSION
-from electrum_mona.wallet import (Abstract_Wallet, Standard_Wallet, create_new_wallet,
+from electrum.storage import WalletStorage
+from electrum.wallet_db import FINAL_SEED_VERSION
+from electrum.wallet import (Abstract_Wallet, Standard_Wallet, create_new_wallet,
                              Imported_Wallet, Wallet)
-from electrum_mona.exchange_rate import ExchangeBase, FxThread
-from electrum_mona.util import TxMinedInfo, InvalidPassword
-from electrum_mona.bitcoin import COIN
-from electrum_mona.wallet_db import WalletDB, JsonDB
-from electrum_mona.simple_config import SimpleConfig
-from electrum_mona import util, storage
-from electrum_mona.daemon import Daemon
-from electrum_mona.invoices import PR_UNPAID, PR_PAID, PR_UNCONFIRMED
-from electrum_mona.transaction import tx_from_any, Transaction, PartialTransaction, PartialTxInput, PartialTxOutput, TxOutpoint
-from electrum_mona.address_synchronizer import TX_HEIGHT_UNCONFIRMED
-from electrum_mona import bitcoin
+from electrum.exchange_rate import ExchangeBase, FxThread
+from electrum.util import TxMinedInfo, InvalidPassword
+from electrum.bitcoin import COIN
+from electrum.wallet_db import WalletDB, JsonDB
+from electrum.simple_config import SimpleConfig
+from electrum import util, storage
+from electrum.daemon import Daemon
+from electrum.invoices import PR_UNPAID, PR_PAID, PR_UNCONFIRMED
+from electrum.transaction import tx_from_any, Transaction, PartialTransaction, PartialTxInput, PartialTxOutput, TxOutpoint
+from electrum.address_synchronizer import TX_HEIGHT_UNCONFIRMED
+from electrum import bitcoin
 
 from . import ElectrumTestCase
 from . import restore_wallet_from_text__for_unittest
@@ -270,14 +270,14 @@ class TestHistoryExport(ElectrumTestCase):
         self.patch_timezone.stop()
         time.tzset()
 
-    @mock.patch('electrum_mona.wallet.run_hook')
+    @mock.patch('electrum.wallet.run_hook')
     @mock.patch.object(storage.WalletStorage, 'write')
     @mock.patch.object(storage.WalletStorage, 'append')
     async def test_export_history_to_file(self, _mock_append, _mock_write, mock_run_hook):
         # prepare wallet with realistic history
         c = self.config
         c.NETWORK_OFFLINE = True
-        c.FX_EXCHANGE, c.FX_CURRENCY, c.FX_USE_EXCHANGE_RATE, c.FX_HISTORY_RATES = "CoinGecko", "EUR", True, True
+        c.FX_EXCHANGE, c.FX_CURRENCY, c.FX_USE_EXCHANGE_RATE, c.FX_HISTORY_RATES = "BitFinex", "EUR", True, True
         daemon = Daemon(config=c, listen_jsonrpc=False)
         test_wallet_name = "client_4_5_2_9dk_with_ln"  # has labels, local tx, ln tx
         wallet_path = self.get_wallet_file_path(test_wallet_name)
@@ -415,6 +415,30 @@ class TestCreateRestoreWallet(WalletTestCase):
         self.assertEqual(1, len(wallet.get_receiving_addresses()))
 
 
+class TestWalletLabels(WalletTestCase):
+
+    async def test_import_labels(self):
+        wallet = restore_wallet_from_text__for_unittest(
+            'bc1q2ccr34wzep58d4239tl3x3734ttle92a8srmuw', path=None, config=self.config)['wallet']
+        labels_path = os.path.join(self.electrum_path, 'labels.json')
+
+        def import_labels(data):
+            with open(labels_path, 'w', encoding='utf-8') as f:
+                json.dump(data, f)
+            wallet.import_labels(labels_path)
+
+        wallet.set_label('a', 'old')
+        wallet.set_label('b', 'old')
+        # invalid files are rejected without touching existing labels
+        for data in ({'a': 'new', 'b': 123}, ['a']):
+            with self.assertRaises(util.FileImportFailed):
+                import_labels(data)
+            self.assertEqual({'a': 'old', 'b': 'old'}, wallet.get_all_labels())
+        # strings set labels, None deletes them
+        import_labels({'a': 'new', 'b': None})
+        self.assertEqual({'a': 'new'}, wallet.get_all_labels())
+
+
 class TestWalletPassword(WalletTestCase):
 
     async def test_update_password_of_imported_wallet(self):
@@ -491,6 +515,8 @@ class TestTxParents(WalletTestCase):
         a, b, c, d, external = [bitcoin.hash160_to_p2pkh(bytes([i]) * 20) for i in range(1, 6)]
         wallet = restore_wallet_from_text__for_unittest(f'{a} {b} {c} {d}', path=None, config=self.config)['wallet']
         wallet.db.put('stored_height', 1000)
+        # the txs are not signed
+        self.enterContext(mock.patch('electrum.address_synchronizer.verify_input'))
 
         def add_tx(prevouts, outputs, height=TX_HEIGHT_UNCONFIRMED, txpos=None) -> str:
             inputs = [PartialTxInput(prevout=TxOutpoint.from_str(prevout)) for prevout in prevouts]

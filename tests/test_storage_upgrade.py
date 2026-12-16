@@ -6,15 +6,15 @@ from typing import Optional
 import asyncio
 import inspect
 
-import electrum_mona
-from electrum_mona.wallet_db import (WalletDBUpgrader, WalletDB, WalletRequiresUpgrade,
+import electrum
+from electrum.wallet_db import (WalletDBUpgrader, WalletDB, WalletRequiresUpgrade,
                                 WalletRequiresSplit, FINAL_SEED_VERSION)
-from electrum_mona.bolt11 import BOLT11DecodeException
-from electrum_mona.wallet import Wallet
-from electrum_mona import constants
-from electrum_mona import util
-from electrum_mona.plugin import Plugins
-from electrum_mona.simple_config import SimpleConfig
+from electrum.bolt11 import BOLT11DecodeException
+from electrum.wallet import Wallet
+from electrum import constants
+from electrum import util
+from electrum.plugin import Plugins
+from electrum.simple_config import SimpleConfig
 
 from . import as_testnet, as_regtest
 from .test_wallet import WalletTestCase
@@ -376,12 +376,6 @@ class TestStorageUpgrade(WalletTestCase):
         self.assertEqual(FINAL_SEED_VERSION, db.get('seed_version'))
         self.assertEqual(['good'], list(db.get_dict('invoices').keys()))
 
-        # sanity: without the conversion (i.e. already at seed_version 73) the same file
-        # would not load at all
-        data['seed_version'] = 73
-        with self.assertRaisesRegex(BOLT11DecodeException, "Failed to decode tag 'r'"):
-            self._load_db_from_json_string(wallet_json=json.dumps(data), upgrade=True)
-
         # a pre-45 file: conversion 45 decodes the invoices itself and drops the bad ones
         data['seed_version'] = 44
         data['invoices'] = {key: {'type': 2, 'invoice': invoice_str}
@@ -430,7 +424,7 @@ class TestStorageUpgrade(WalletTestCase):
 
 ##########
 
-    plugins: 'electrum_mona.plugin.Plugins'
+    plugins: 'electrum.plugin.Plugins'
 
     def setUp(self):
         super().setUp()

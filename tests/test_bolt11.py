@@ -6,14 +6,14 @@ import unittest
 
 import electrum_ecc as ecc
 
-from electrum_mona.bolt11 import (shorten_amount, unshorten_amount, BOLT11Addr, encode_bolt11_invoice,
+from electrum.bolt11 import (shorten_amount, unshorten_amount, BOLT11Addr, encode_bolt11_invoice,
                              decode_bolt11_invoice, parse_fallback_addr, int_to_data5, tagged5, tagged8,
-                             BOLT11DecodeException, BOLT11InvoiceException, TIMESTAMP_SANE_MAX)
-from electrum_mona.segwit_addr import bech32_encode, bech32_decode, convertbits, CHARSET_INVERSE
-from electrum_mona import segwit_addr
-from electrum_mona.lnutil import UnknownEvenFeatureBits, LnFeatures, IncompatibleLightningFeatures
-from electrum_mona import constants
-from electrum_mona.util import bfh, ShortID
+                             BOLT11DecodeException, BOLT11InvoiceException, TIMESTAMP_SANE_MAX, BOLT11EncodeException)
+from electrum.segwit_addr import bech32_encode, bech32_decode, convertbits, CHARSET_INVERSE
+from electrum import segwit_addr
+from electrum.lnutil import UnknownEvenFeatureBits, LnFeatures, IncompatibleLightningFeatures
+from electrum import constants
+from electrum.util import bfh, ShortID
 
 from . import ElectrumTestCase
 
@@ -383,7 +383,7 @@ class TestBolt11(ElectrumTestCase):
 
         # ... and whatever our own encoder emits is minimal, so it still roundtrips
         for tag in ('x', 'c', '9'):
-            for value in (1, 31, 32, 60, 3600, 2 ** 40):
+            for value in (1, 31, 32, 60, 3600, 2 ** 34):
                 with self.subTest(tag=tag, value=value):
                     addr = BOLT11Addr(date=1615922274, paymenthash=RHASH, payment_secret=PAYMENT_SECRET,
                                       tags=[('d', ''), (tag, value)])
@@ -462,7 +462,7 @@ class TestBolt11(ElectrumTestCase):
         self.assertEqual(  # control: 'p' is allowed as long as the amount is a whole msat
             Decimal('0.00000000001'),
             decode_bolt11_invoice(self._encode_invoice_with_raw_tags(tags5, amountstr='10p')).amount)
-        for amountstr in ('105120001',  # more than the total coin supply (monacoin)
+        for amountstr in ('21000001',  # more than the total coin supply
                           '1p',        # sub-millisatoshi precision
                           '25y',       # invalid multiplier
                           '0',         # must be positive; an absent amount means "any amount"
@@ -483,7 +483,7 @@ class TestBolt11(ElectrumTestCase):
                              ("NaN", Decimal('nan')),
                              ("negative", Decimal(-1)),
                              ("zero", Decimal(0)),
-                             ("more than the coin supply", Decimal(105_120_001)),  # monacoin
+                             ("more than the coin supply", Decimal(21_000_001)),
                              ("sub-millisatoshi", Decimal('0.0000000000001'))):
             with self.subTest(label):
                 with self.assertRaises(BOLT11InvoiceException):
@@ -513,6 +513,16 @@ class TestBolt11(ElectrumTestCase):
         addr.date = 2 ** 35 - 1
         self.assertEqual(2 ** 35 - 1, addr.date)
         self.assertLessEqual(2 ** 35 - 1, TIMESTAMP_SANE_MAX)
+
+    def test_expiry_tag_overflow(self):
+        # decode
+        with self.assertRaisesRegex(BOLT11DecodeException, "'expiry' is out-of-bounds"):
+            decode_bolt11_invoice("lntb1p43443spp57hasvddwug3al63yhhqr0h9eeazlm6w20xneclamtkwrwrfx9d6qsp5xt67y2pvxxa7nzdtapq02jyx8xswdrtv4eee3cvxt5lyffuncmgsdq9v9ekgcqzynxqfu46xp8cqq9qlzqqqqqqqqqqqqqqqqqqqqqqqqqqysgqzmf3d9hvcck8ldrf6umjc2u6w5gwrfhwxhnaxndgluwp0ea7ahshrm5tanu05dkkp8c865e9hr9y520p62snspx9c2ydutsn352vl9gpkmejnu",
+                                  net=constants.BitcoinTestnet)
+        # encode
+        lnaddr1 = BOLT11Addr(paymenthash=RHASH, payment_secret=PAYMENT_SECRET, tags=[('x', 31536000000000)])
+        with self.assertRaisesRegex(BOLT11EncodeException, "'expiry' is out-of-bounds"):
+            encode_bolt11_invoice(lnaddr1, PRIVKEY)
 
     def test_min_final_cltv_expiry_decoding(self):
         lnaddr = decode_bolt11_invoice("lnsb500u1pdsgyf3pp5nmrqejdsdgs4n9ukgxcp2kcq265yhrxd4k5dyue58rxtp5y83s3qsp5qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqsdqqcqzys9qypqsqp2h6a5xeytuc3fad2ed4gxvhd593lwjdna3dxsyeem0qkzjx6guk44jend0xq4zzvp6f3fy07wnmxezazzsxgmvqee8shxjuqu2eu0qpnvc95x",
