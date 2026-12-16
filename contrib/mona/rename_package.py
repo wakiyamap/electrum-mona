@@ -65,6 +65,8 @@ FIXUPS = [
     ("electrum_mona/logging.py", "record.name = record.name[9:]", f'record.name = record.name[len("{NEW}."):]'),
     # the launcher inside the package, see MOVES
     ("setup.py", "scripts=['electrum_mona/electrum'],", "scripts=['electrum_mona/electrum-mona'],"),
+    # logger names stay "electrum.<x>" (see logging.py), they are not module paths
+    ("tests/test_wizard.py", "assertLogs('electrum_mona.wizard'", "assertLogs('electrum.wizard'"),
 ]
 
 # (old, new): renamed after the package directory has been moved

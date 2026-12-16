@@ -121,7 +121,7 @@ class ServerConnectWizardTestCase(WizardTestCase):
         self.assertFalse(self.config.cv.NETWORK_AUTO_CONNECT.is_set())
         d_proxy = {'enabled': False, 'user': 'alice', 'password': 'proxy-secret'}
         d.update({'proxy': d_proxy})
-        with self.assertLogs('electrum_mona.wizard', level='DEBUG') as logs:
+        with self.assertLogs('electrum.wizard', level='DEBUG') as logs:
             v = w.resolve_next(v.view, d)
 
             w._daemon.network.reset()
