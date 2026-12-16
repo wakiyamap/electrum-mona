@@ -2,4 +2,5 @@
 PyQt6<6.10
 PyQt6-Qt6<6.10
 
-cryptography>=2.6
+# cryptography<50: 50.0.0 has no wheels for macOS x86_64, where the dmg is built
+cryptography>=2.6,<50
