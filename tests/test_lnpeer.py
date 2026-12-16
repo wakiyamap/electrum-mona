@@ -55,6 +55,7 @@ from electrum_mona.wallet import Abstract_Wallet, Standard_Wallet
 from .test_bitcoin import needs_test_with_all_chacha20_implementations
 from . import ElectrumTestCase, restore_wallet_from_text__for_unittest, lnhelpers
 from .lnhelpers import Graph, MockLNWallet, create_test_channels, low_fee_channel, depleted_channel
+from .upstream_params import upstream_relay_feerate
 
 
 class PaymentDone(Exception): pass
@@ -1793,6 +1794,8 @@ class TestPeerDirect(TestPeer):
         with self.assertRaises(SuccessfulTest):
             await gath
 
+    # monacoin: run with upstream's min relay feerate, so that the closing fee is TEST_SHUTDOWN_FEE
+    @upstream_relay_feerate()
     async def test_shutdown_with_uncommitted_htlc(self):
         """Bob sends update_add_htlc and then shutdown, without a commitment_signed in between.
         Alice must not sign a closing tx before that htlc is resolved: Bob could still commit to the htlc
